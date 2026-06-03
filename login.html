@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="login.css">
+  <title>Logowanie – Sklep z Elektroniką</title></head>
+<body>
+
+<div class="logo-bar">
+  <img src="logo.png" alt="logo" onerror="this.style.display='none'">
+  <span>SKLEP Z ELEKTRONIKĄ</span>
+</div>
+
+<div class="card">
+  <h1>LOGOWANIE</h1>
+  <div id="errorMsg"></div>
+  <div class="field">
+    <label for="loginInput">LOGIN</label>
+    <input type="text" id="loginInput" placeholder="Wpisz login" autocomplete="username">
+  </div>
+  <div class="field">
+    <label for="passwordInput">HASŁO</label>
+    <input type="password" id="passwordInput" placeholder="Wpisz hasło" autocomplete="current-password">
+  </div>
+  <button class="btn-login" id="submitBtn">ZALOGUJ SIĘ</button>
+  <a href="index.html" class="back-link">← Powrót do sklepu</a>
+
+  <div class="role-hint">
+    <p>KONTA TESTOWE</p>
+    <table>
+      <tr><td>admin</td><td>admin123</td><td>Administrator</td></tr>
+      <tr><td>meneger</td><td>123</td><td>Manager</td></tr>
+      <tr><td>Adrian</td><td>skibidi123</td><td>Użytkownik</td></tr>
+    </table>
+  </div>
+</div>
+
+<script src="auth.js"></script>
+<script>
+  
+  if (isLoggedIn()) window.location.href = "index.html";
+
+  function tryLogin() {
+    const log  = document.getElementById("loginInput").value.trim();
+    const pass = document.getElementById("passwordInput").value;
+    const err  = document.getElementById("errorMsg");
+
+    const result = login(log, pass);
+    if (result.ok) {
+      window.location.href = "index.html";
+    } else {
+      err.textContent = result.msg;
+      err.style.display = "block";
+    }
+  }
+
+  document.getElementById("submitBtn").addEventListener("click", tryLogin);
+  document.addEventListener("keydown", e => { if (e.key === "Enter") tryLogin(); });
+</script>
+</body>
+</html>
