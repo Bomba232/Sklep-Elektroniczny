@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Produkt – ElektroSklep</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="product.css">
+</head>
+<body>
+
+<header class="navbar">
+  <div class="nav-inner">
+    <a href="index.html" class="nav-brand">
+      <img src="logo.png" alt="logo" class="nav-logo" onerror="this.style.display='none'">
+      <span class="nav-brand-name">ELEKTRO<span>SKLEP</span></span>
+    </a>
+    <nav class="nav-links">
+      <a href="index.html#featured" class="nav-link">Polecane</a>
+      <a href="index.html#products" class="nav-link">Produkty</a>
+      <a href="#" class="nav-link">Kategorie</a>
+    </nav>
+    <div class="nav-right">
+      <a href="admin.html" id="adminLink" class="nav-btn nav-btn--gold" style="display:none">⚙ Panel</a>
+      <div id="userBadge" style="display:none">
+        <span id="badgeName"></span>
+        <span class="role-pill" id="badgeRole"></span>
+      </div>
+      <a href="#" id="logoutLink" class="nav-btn nav-btn--ghost" style="display:none" onclick="logout();return false">Wyloguj</a>
+      <a href="login.html" id="loginLink" class="nav-btn nav-btn--accent">Zaloguj się</a>
+    </div>
+  </div>
+</header>
+
+<div id="pageContent"></div>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <span class="nav-brand-name">ELEKTRO<span>SKLEP</span></span>
+    <p>© 2026 ElektroSklep. Wszelkie prawa zastrzeżone.</p>
+  </div>
+</footer>
+
+<script src="auth.js"></script>
+<script src="products.js"></script>
+<script>
+
+const user = currentUser();
+if (user) {
+  document.getElementById("loginLink").style.display  = "none";
+  document.getElementById("userBadge").style.display  = "flex";
+  document.getElementById("logoutLink").style.display = "inline-flex";
+  document.getElementById("badgeName").textContent    = user.name;
+  document.getElementById("badgeRole").textContent    = user.role.toUpperCase();
+  if (user.role === "admin" || user.role === "manager")
+    document.getElementById("adminLink").style.display = "inline-flex";
+}
+
+const params = new URLSearchParams(location.search);
+const id     = parseInt(params.get("id"));
+const p      = getProductById(id);
+
+function badgeCls(color) {
+  return color === "gold" ? "p-badge--gold"
+       : color === "blue" ? "p-badge--blue"
+       : "p-badge--accent";
+}
+
+function discountPct(old, now) {
+  return Math.round((1 - now / old) * 100);
+}
+
+if (!p) {
+  document.getElementById("pageContent").innerHTML = `
+    <div class="not-found">
+      <h2>Produkt nie znaleziony</h2>
+      <p>Produkt o tym ID nie istnieje lub został usunięty.</p>
+      <a href="index.html" class="nav-btn nav-btn--accent" style="display:inline-flex;margin:0 auto">← Wróć do sklepu</a>
+    </div>`;
+} else {
+  
+  document.title = `${p.name} – ElektroSklep`;
+
+  
+  const related = PRODUCTS.filter(r => r.category === p.category && r.id !== p.id).slice(0, 4);
+
+  const specsHTML = p.specs.map(s => `
+    <tr>
+      <td>${s.label}</td>
+      <td>${s.value}</td>
+    </tr>`).join("");
+
+  const relatedHTML = related.length ? `
+    <div class="related-section">
+      <h2 class="related-title">Podobne produkty</h2>
+      <div class="related-grid">
+        ${related.map(r => `
+          <a href="product.html?id=${r.id}" class="related-card">
+            <div class="related-card__icon">${r.emoji}</div>
+            <p class="related-card__cat">${r.category}</p>
+            <p class="related-card__name">${r.name}</p>
+            <p class="related-card__price">${formatPrice(r.price)}</p>
+          </a>
+        `).join("")}
+      </div>
+    </div>` : "";
+
+  document.getElementById("pageContent").innerHTML = `
+    <nav class="breadcrumb">
+      <a href="index.html">Sklep</a>
+      <span class="breadcrumb-sep">›</span>
+      <a href="index.html#products">${p.category}</a>
+      <span class="breadcrumb-sep">›</span>
+      <span>${p.name}</span>
+    </nav>
+
+    <div class="product-page">
+
+      
+      <div class="product-visual">
+        <div class="product-img-box" id="mainImg" style="color:${p.color}">${p.emoji}</div>
+        <div class="product-thumbs">
+          <div class="product-thumb active">${p.emoji}</div>
+          <div class="product-thumb" style="font-size:1.4rem;color:var(--muted)">📦</div>
+          <div class="product-thumb" style="font-size:1.4rem;color:var(--muted)">📋</div>
+        </div>
+      </div>
+
+      
+      <div class="product-info">
+
+        <div class="product-badges">
+          <span class="p-badge p-badge--cat">${p.category}</span>
+          ${p.badge ? `<span class="p-badge ${badgeCls(p.badgeColor)}">${p.badge}</span>` : ""}
+        </div>
+
+        <h1 class="product-name">${p.name}</h1>
+
+        <div class="product-rating">
+          <span class="stars">${renderStars(p.rating)}</span>
+          <span class="rating-score">${p.rating}</span>
+          <span class="rating-count">(${p.reviews} opinii)</span>
+        </div>
+
+        <div class="product-price-row">
+          <span class="product-price">${formatPrice(p.price)}</span>
+          ${p.oldPrice ? `
+            <span class="product-old-price">${formatPrice(p.oldPrice)}</span>
+            <span class="discount-badge">-${discountPct(p.oldPrice, p.price)}%</span>
+          ` : ""}
+        </div>
+
+        <p class="product-desc">${p.desc}</p>
+
+        <p class="specs-title">Specyfikacja</p>
+        <table class="specs-table">
+          ${specsHTML}
+        </table>
+
+        <div class="product-cta">
+          <button class="btn-buy" onclick="alert('Dodano do koszyka! 🛒')">Dodaj do koszyka</button>
+          <button class="btn-wish" title="Dodaj do ulubionych">♡</button>
+        </div>
+
+        <div class="trust-row">
+          <div class="trust-item"><span>🚚</span> Dostawa 24h</div>
+          <div class="trust-item"><span>↩️</span> 30 dni zwrotu</div>
+          <div class="trust-item"><span>🛡️</span> Gwarancja 2 lata</div>
+        </div>
+
+      </div>
+    </div>
+
+    ${relatedHTML}
+  `;
+
+  
+  document.querySelectorAll(".product-thumb").forEach((thumb, i) => {
+    thumb.addEventListener("click", () => {
+      document.querySelectorAll(".product-thumb").forEach(t => t.classList.remove("active"));
+      thumb.classList.add("active");
+      document.getElementById("mainImg").innerHTML = thumb.innerHTML;
+    });
+  });
+}
+</script>
+</body>
+</html>

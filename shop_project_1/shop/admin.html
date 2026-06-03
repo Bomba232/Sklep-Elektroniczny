@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="admin.css">
+  <title>Panel Administracyjny</title></head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <span>PANEL ADMINA</span>
+    <small>SKLEP Z ELEKTRONIKĄ</small>
+  </div>
+  <nav class="sidebar-nav">
+    <a class="nav-item active" onclick="showTab('users')">
+      <span class="nav-icon">👥</span> Użytkownicy
+    </a>
+    <a class="nav-item" onclick="showTab('log')">
+      <span class="nav-icon">📋</span> Dziennik
+    </a>
+    <a class="nav-item" href="index.html">
+      <span class="nav-icon">🏠</span> Sklep
+    </a>
+  </nav>
+  <div class="sidebar-bottom">
+    <button class="btn-logout" onclick="logout()">WYLOGUJ SIĘ</button>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <h1 id="pageTitle">ZARZĄDZANIE UŻYTKOWNIKAMI</h1>
+    <div class="topbar-user">
+      <div class="avatar" id="avatarEl"></div>
+      <div class="topbar-user-info">
+        <span id="topbarName"></span>
+        <small id="topbarRole"></small>
+      </div>
+    </div>
+  </header>
+
+  <div class="content">
+
+    
+    <div class="tab-pane active" id="tab-users">
+      <div class="stats" id="statsRow"></div>
+
+      <div class="table-toolbar">
+        <input class="search-input" id="searchInput" placeholder="Szukaj użytkownika..." oninput="renderTable()">
+        <button class="btn-primary" id="addUserBtn">+ DODAJ UŻYTKOWNIKA</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>LOGIN</th><th>NAZWA</th><th>EMAIL</th>
+              <th>ROLA</th><th>STATUS</th><th>AKCJE</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    
+    <div class="tab-pane" id="tab-log">
+      <div class="log-list" id="logList"></div>
+    </div>
+
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">DODAJ UŻYTKOWNIKA</h2>
+    <div class="field">
+      <label>LOGIN</label>
+      <input type="text" id="mLogin" placeholder="login">
+    </div>
+    <div class="field" id="mPassField">
+      <label>HASŁO</label>
+      <input type="password" id="mPassword" placeholder="hasło">
+    </div>
+    <div class="field">
+      <label>PEŁNA NAZWA</label>
+      <input type="text" id="mName" placeholder="Jan Kowalski">
+    </div>
+    <div class="field">
+      <label>EMAIL</label>
+      <input type="email" id="mEmail" placeholder="jan@example.pl">
+    </div>
+    <div class="field" id="mRoleField">
+      <label>ROLA</label>
+      <select id="mRole">
+        <option value="user">Użytkownik</option>
+        <option value="manager">Manager</option>
+        <option value="admin">Administrator</option>
+      </select>
+    </div>
+    <div id="modalError"></div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal()">ANULUJ</button>
+      <button class="btn-primary" id="modalSaveBtn" onclick="saveModal()">ZAPISZ</button>
+    </div>
+  </div>
+</div>
+
+<script src="auth.js"></script>
+<script>
+  requireLogin();
+  requireRole("manager");
+
+  
+  const me = currentUser();
+  document.getElementById("avatarEl").textContent  = me.name[0].toUpperCase();
+  document.getElementById("topbarName").textContent = me.name;
+  document.getElementById("topbarRole").textContent = me.role.toUpperCase();
+
+  
+  const LOG_KEY = "shop_admin_log";
+  function getLogs() { return JSON.parse(sessionStorage.getItem(LOG_KEY) || "[]"); }
+  function addLog(msg) {
+    const logs = getLogs();
+    logs.unshift({ msg, time: new Date().toLocaleTimeString("pl-PL") });
+    if (logs.length > 50) logs.pop();
+    sessionStorage.setItem(LOG_KEY, JSON.stringify(logs));
+    renderLog();
+  }
+
+  
+  function showTab(name) {
+    document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+    document.querySelectorAll(".nav-item").forEach(i => i.classList.remove("active"));
+    document.getElementById("tab-" + name).classList.add("active");
+    event.currentTarget.classList.add("active");
+    const titles = { users: "ZARZĄDZANIE UŻYTKOWNIKAMI", log: "DZIENNIK AKTYWNOŚCI" };
+    document.getElementById("pageTitle").textContent = titles[name] || "";
+    if (name === "log") renderLog();
+  }
+
+  
+  function renderStats() {
+    const users = getUsers();
+    const stats = [
+      { num: users.length,                                   label: "WSZYSCY UŻYTKOWNICY" },
+      { num: users.filter(u => u.role === "admin").length,   label: "ADMINISTRATORZY" },
+      { num: users.filter(u => u.role === "manager").length, label: "MANAGEROWIE" },
+      { num: users.filter(u => u.active).length,             label: "AKTYWNI" },
+    ];
+    document.getElementById("statsRow").innerHTML = stats
+      .map(s => `<div class="stat-card"><div class="stat-num">${s.num}</div><div class="stat-label">${s.label}</div></div>`)
+      .join("");
+  }
+
+  
+  function renderTable() {
+    const q     = document.getElementById("searchInput").value.toLowerCase();
+    const users = getUsers().filter(u =>
+      u.login.toLowerCase().includes(q) ||
+      u.name.toLowerCase().includes(q)  ||
+      u.email.toLowerCase().includes(q)
+    );
+    const canAdmin = isAdmin();
+    document.getElementById("userTableBody").innerHTML = users.map((u, i) => {
+      const roleBadge = `<span class="badge badge-${u.role}">${u.role.toUpperCase()}</span>`;
+      const statusBadge = u.active
+        ? `<span class="badge badge-active">● AKTYWNY</span>`
+        : `<span class="badge badge-inactive">○ NIEAKTYWNY</span>`;
+
+      const editBtn   = `<button class="btn-sm btn-edit" onclick="openEdit(${u.id})">EDYTUJ</button>`;
+      const toggleBtn = `<button class="btn-sm btn-toggle" onclick="doToggle(${u.id})">${u.active ? "DEZAKTYWUJ" : "AKTYWUJ"}</button>`;
+      const deleteBtn = canAdmin ? `<button class="btn-sm btn-delete" onclick="doDelete(${u.id})">USUŃ</button>` : "";
+
+      return `<tr>
+        <td>${i+1}</td>
+        <td><strong>${u.login}</strong></td>
+        <td>${u.name}</td>
+        <td>${u.email}</td>
+        <td>${roleBadge}</td>
+        <td>${statusBadge}</td>
+        <td><div class="action-btns">${editBtn}${toggleBtn}${deleteBtn}</div></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">Brak użytkowników</td></tr>`;
+  }
+
+  
+  function renderLog() {
+    const logs = getLogs();
+    document.getElementById("logList").innerHTML = logs.length
+      ? logs.map(l => `<div class="log-item"><strong>${me.login}</strong> ${l.msg} <time>${l.time}</time></div>`).join("")
+      : `<p style="color:var(--muted);text-align:center;padding:40px">Brak wpisów w dzienniku</p>`;
+  }
+
+  
+  function doToggle(id) {
+    const u = getUsers().find(u => u.id === id);
+    const r = toggleUserActive(id);
+    if (r.ok) { addLog(`${r.active ? "aktywował" : "dezaktywował"} konto <strong>${u.login}</strong>`); render(); }
+    else alert(r.msg);
+  }
+
+  function doDelete(id) {
+    const u = getUsers().find(u => u.id === id);
+    if (!confirm(`Usunąć użytkownika "${u.login}"?`)) return;
+    const r = deleteUser(id);
+    if (r.ok) { addLog(`usunął konto <strong>${u.login}</strong>`); render(); }
+    else alert(r.msg);
+  }
+
+  
+  let editingId = null;
+
+  function openAdd() {
+    editingId = null;
+    document.getElementById("modalTitle").textContent = "DODAJ UŻYTKOWNIKA";
+    ["mLogin","mPassword","mName","mEmail"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("mRole").value = "user";
+    document.getElementById("mPassField").style.display = "block";
+    document.getElementById("mRoleField").style.display = isAdmin() ? "block" : "none";
+    document.getElementById("modalError").style.display = "none";
+    document.getElementById("modalOverlay").classList.add("open");
+  }
+
+  function openEdit(id) {
+    editingId = id;
+    const u = getUsers().find(u => u.id === id);
+    document.getElementById("modalTitle").textContent = "EDYTUJ UŻYTKOWNIKA";
+    document.getElementById("mLogin").value    = u.login;
+    document.getElementById("mName").value     = u.name;
+    document.getElementById("mEmail").value    = u.email;
+    document.getElementById("mRole").value     = u.role;
+    document.getElementById("mPassword").value = "";
+    document.getElementById("mPassField").style.display = "block";
+    document.getElementById("mRoleField").style.display = isAdmin() ? "block" : "none";
+    document.getElementById("modalError").style.display = "none";
+    document.getElementById("modalOverlay").classList.add("open");
+  }
+
+  function closeModal() { document.getElementById("modalOverlay").classList.remove("open"); }
+
+  function saveModal() {
+    const login    = document.getElementById("mLogin").value.trim();
+    const password = document.getElementById("mPassword").value;
+    const name     = document.getElementById("mName").value.trim();
+    const email    = document.getElementById("mEmail").value.trim();
+    const role     = document.getElementById("mRole").value;
+    const errEl    = document.getElementById("modalError");
+
+    if (!login || !name || !email) { errEl.textContent = "Wypełnij wszystkie pola"; errEl.style.display = "block"; return; }
+
+    let r;
+    if (editingId) {
+      const changes = { login, name, email, role };
+      if (password) changes.password = password;
+      r = updateUser(editingId, changes);
+      if (r.ok) addLog(`zaktualizował konto <strong>${login}</strong>`);
+    } else {
+      if (!password) { errEl.textContent = "Hasło jest wymagane"; errEl.style.display = "block"; return; }
+      r = createUser({ login, password, name, email, role });
+      if (r.ok) addLog(`dodał nowe konto <strong>${login}</strong> (${role})`);
+    }
+
+    if (!r.ok) { errEl.textContent = r.msg; errEl.style.display = "block"; return; }
+    closeModal(); render();
+  }
+
+  document.getElementById("addUserBtn").addEventListener("click", openAdd);
+  document.getElementById("modalOverlay").addEventListener("click", e => { if (e.target === e.currentTarget) closeModal(); });
+
+  
+  if (!isAdmin()) {
+    document.getElementById("addUserBtn").style.display = "none";
+  }
+
+  function render() { renderStats(); renderTable(); }
+  render();
+</script>
+</body>
+</html>
